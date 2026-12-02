@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Расписание">
+<title>Расписание</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+main{flex:1;overflow-y:auto;padding:calc(24px + env(safe-area-inset-top)) 20px 16px}
+.screen{display:none}
+.screen.active{display:block}
+.label{font-size:13px;color:#8e8e8e;letter-spacing:.5px;text-transform:uppercase}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ver{font-size:13px;color:#666;white-space:nowrap}
+.clock{font-size:64px;font-weight:700;margin:8px 0 24px;font-variant-numeric:tabular-nums}
+.card{border:1px solid #2a2a2a;border-radius:20px;padding:22px;margin-bottom:16px;background:#0b0b0b}
+.subject{font-size:34px;font-weight:700;margin:10px 0 6px;line-height:1.15}
+.time{font-size:18px;color:#bbb}
+.left{font-size:28px;font-weight:700;margin-top:18px}
+.bar{height:6px;background:#222;border-radius:3px;margin-top:14px;overflow:hidden}
+.bar div{height:100%;background:#fff}
+.free{font-size:34px;font-weight:700;margin:10px 0 0;line-height:1.2}
+.next{color:#999;font-size:16px;margin-top:12px}
+.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;min-height:36px;gap:8px}
+.head h3,.head .label{margin:0}
+h3{font-size:20px}
+.tools{display:flex;gap:8px;align-items:center}
+.icon{background:none;border:1px solid #333;color:#fff;border-radius:10px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;flex-shrink:0}
+.icon.small{width:32px;height:32px}
+.btn{background:#fff;color:#000;border:none;border-radius:10px;padding:8px 14px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.ghost{background:none;color:#fff;border:1px solid #333;font-weight:500}
+.btn.wide{width:100%;margin-top:10px}
+.row{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid #1a1a1a;font-size:17px}
+.row:last-child{border-bottom:none}
+.num{width:22px;color:#666;font-size:15px;flex-shrink:0}
+.name{flex:1;min-width:0;word-wrap:break-word}
+.sub{font-size:14px;color:#888;margin-top:3px}
+.hwv{color:#ccc}
+.t{color:#888;font-size:14px;white-space:nowrap}
+.row.now{font-weight:700}
+.row.now .t{color:#fff}
+.inp{background:#000;color:#fff;border:1px solid #444;border-radius:8px;padding:8px;font-size:16px;font-family:inherit;min-width:0}
+.inp.time{width:76px;text-align:center}
+.inp.name{flex:1;min-width:0}
+.inp.room{width:84px}
+.inp.hwin{flex:1 1 100%;width:100%}
+.edit-row{flex-wrap:wrap;align-items:center}
+.edit-row .name{flex:1 1 100%;margin-bottom:4px}
+.chips{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto}
+.chip{background:none;border:1px solid #333;color:#888;border-radius:999px;padding:8px 14px;font-size:15px;cursor:pointer;white-space:nowrap}
+.chip.active{background:#fff;color:#000;border-color:#fff;font-weight:600}
+.note{color:#888;font-size:14px;margin:8px 0 14px;line-height:1.4}
+.footer{text-align:center;color:#555;font-size:13px;padding:20px 0 8px}
+nav{display:flex;border-top:1px solid #222;padding-bottom:env(safe-area-inset-bottom);background:#000}
+nav button{flex:1;background:none;border:none;color:#666;font-size:14px;padding:16px 0;cursor:pointer}
+nav button.active{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <section id="tab-now" class="screen active">
+    <div id="now"></div>
+  </section>
+
+  <section id="tab-schedule" class="screen">
+    <div class="card">
+      <div id="bells-head"></div>
+      <div id="bells"></div>
+    </div>
+    <div id="days"></div>
+  </section>
+
+  <section id="tab-hw" class="screen">
+    <div class="chips" id="hw-chips"></div>
+    <div class="card" id="hw"></div>
+  </section>
+
+  <section id="tab-settings" class="screen">
+    <div class="card">
+      <div class="label" style="margin-bottom:12px">Время для главного экрана</div>
+      <div id="settings-status" class="note"></div>
+      <div class="tools" style="margin-bottom:12px">
+        <input type="time" id="ctime" class="inp">
+      </div>
+      <div class="tools">
+        <button class="btn" data-act="settings-apply">Применить</button>
+        <button class="btn ghost" data-act="settings-reset">Реальное время</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label" style="margin-bottom:12px">Обновление</div>
+      <div class="note">Текущая версия: <span id="cur-ver"></span></div>
+      <input type="text" id="upd-url" class="inp" style="width:100%;margin-bottom:10px" placeholder="Адрес файла update.json">
+      <div class="tools">
+        <button class="btn" data-act="check-update">Проверить обновления</button>
+      </div>
+      <div id="upd-status" class="note" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <div class="footer">От Сашки букашки</div>
+</main>
+<nav>
+  <button class="active" data-tab="tab-now">Сейчас</button>
+  <button data-tab="tab-schedule">Расписание</button>
+  <button data-tab="tab-hw">Дз</button>
+  <button data-tab="tab-settings">Настройки</button>
+</nav>
+
+<script>
+const APP_VERSION = "1.0";
+const KEY = "raspisanie-data";
+const SHORT = ["Пн","Вт","Ср","Чт","Пт"];
+const L = names => names.map(n => ({name:n, room:"", hw:""}));
+const DEFAULTS = {
+  bells: [
+    ["8:00","8:45"],["8:55","9:40"],["10:05","10:50"],["11:15","12:00"],
+    ["12:10","12:55"],["13:05","13:50"],["14:05","14:50"],["15:00","15:45"]
+  ],
+  days: [
+    {name:"Понедельник", lessons:L(["Общество","география","физра","физика","англ.яз","информатика","опт","ВЭ история"])},
+    {name:"Вторник", lessons:L(["искуство","англ.яз","алгебра","бел.лит","бел.яз","химия","кл. час"])},
+    {name:"Среда", lessons:L(["физика","алгебра","география","русск.лит","русск.яз","физра","ВОВ","ВЭ матем"])},
+    {name:"Четверг", lessons:L(["инф.час","алгебра","англ.яз","химия","биология","история","труды"])},
+    {name:"Пятница", lessons:L(["геометрия","бел.яз","русск.лит","русск.яз","физика","история","физра","ВЭ русск.яз"])}
+  ],
+  settings: {customTime: null, customSetAt: 0, updateUrl: ""},
+  hwReset: ""
+};
+
+const PENCIL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1-1 4 4-1Z"/></svg>';
+
+const $ = s => document.querySelector(s);
+const clone = x => JSON.parse(JSON.stringify(x));
+const pad = n => String(n).padStart(2,"0");
+const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+function loadData(){
+  const base = clone(DEFAULTS);
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if(s){
+      if(s.bells) base.bells = s.bells;
+      if(s.days) base.days = s.days.map(d => ({
+        name: d.name,
+        lessons: d.lessons.map(x => typeof x === "string"
+          ? {name:x, room:"", hw:""}
+          : {name:x.name, room:x.room || "", hw:x.hw || ""})
+      }));
+      if(s.settings) base.settings = Object.assign(clone(DEFAULTS.settings), s.settings);
+      base.hwReset = s.hwReset || "";
+      if(s.hw) base.days.forEach((d,i) => d.lessons.forEach((l,j) => {
+        if(!l.hw && s.hw[i] && s.hw[i][j]) l.hw = s.hw[i][j];
+      }));
+    }
+  } catch(e) {}
+  return base;
+}
+function persist(){ localStorage.setItem(KEY, JSON.stringify(data)); }
+
+let data = loadData();
+let edit = null;
+let hwDay = (() => { const w = new Date().getDay(); return w>=1 && w<=5 ? w-1 : 0; })();
+
+const toSec = s => { const [h,m] = s.split(":").map(Number); return h*3600 + m*60; };
+function realSec(){ const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds(); }
+function currentSec(){
+  const c = data.settings.customTime;
+  if(!c) return realSec();
+  return (toSec(c) + realSec() - data.settings.customSetAt + 172800) % 86400;
+}
+function todayIndex(){ const w = new Date().getDay(); return w>=1 && w<=5 ? w-1 : -1; }
+function roomText(r){ return r ? `${esc(r)} каб.` : "-"; }
+function timeText(j){ return data.bells[j] ? `${data.bells[j][0]} – ${data.bells[j][1]}` : "-"; }
+
+function resetHwIfNeeded(){
+  const d = new Date();
+  const dow = d.getDay();
+  if(dow !== 6 && dow !== 0) return false;
+  const sat = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (dow === 6 ? 0 : 1));
+  const key = `${sat.getFullYear()}-${pad(sat.getMonth()+1)}-${pad(sat.getDate())}`;
+  if(data.hwReset === key) return false;
+  data.days.forEach(dd => dd.lessons.forEach(l => l.hw = ""));
+  data.hwReset = key;
+  persist();
+  return true;
+}
+
+function lessonAt(sec, l){
+  for(let i=0;i<Math.min(l.length,data.bells.length);i++){
+    if(sec >= toSec(data.bells[i][0]) && sec < toSec(data.bells[i][1])) return i;
+  }
+  return -1;
+}
+function nextAt(sec, l){
+  for(let i=0;i<Math.min(l.length,data.bells.length);i++){
+    if(toSec(data.bells[i][0]) > sec) return i;
+  }
+  return -1;
+}
+
+function renderNow(){
+  if(resetHwIfNeeded() && !edit) renderHw();
+  const sec = currentSec();
+  const di = todayIndex();
+  const day = di >= 0 ? data.days[di] : null;
+  const l = day ? day.lessons : [];
+  const cur = lessonAt(sec, l);
+  const dateStr = new Date().toLocaleDateString("ru-RU", {weekday:"long", day:"numeric", month:"long"});
+  const hh = Math.floor(sec/3600), mm = Math.floor(sec%3600/60);
+
+  let html = `<div class="topbar"><div class="label">${dateStr}</div><div class="ver">v${APP_VERSION}</div></div>`;
+  html += `<div class="clock">${pad(hh)}:${pad(mm)}</div>`;
+  if(data.settings.customTime) html = html.replace('<div class="clock">', '<div class="label" style="margin-top:-12px;margin-bottom:8px">ручное время</div><div class="clock">');
+
+  if(cur >= 0){
+    const s = toSec(data.bells[cur][0]), e = toSec(data.bells[cur][1]);
+    const left = Math.ceil((e - sec) / 60);
+    const pct = Math.min(100, Math.max(0, (sec - s) / (e - s) * 100));
+    const room = l[cur].room ? ` (${esc(l[cur].room)} каб.)` : "";
+    html += `<div class="card">
+      <div class="label">Сейчас идёт</div>
+      <div class="subject">${esc(l[cur].name)}${room}</div>
+      <div class="time">${data.bells[cur][0]} – ${data.bells[cur][1]}</div>
+      <div class="left">осталось ${left} мин</div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+    </div>`;
+  } else {
+    const n = nextAt(sec, l);
+    let next;
+    if(!day) next = "Сегодня выходной";
+    else if(n >= 0) next = `Следующий урок: ${esc(l[n].name)} в ${data.bells[n][0]}`;
+    else next = "Уроки на сегодня закончились";
+    html += `<div class="card">
+      <div class="label">Сейчас</div>
+      <div class="free">Вы свободны царь</div>
+      <div class="next">${next}</div>
+    </div>`;
+  }
+  $("#now").innerHTML = html;
+}
+
+function headHtml(title, editing, editAct, editV){
+  const tools = editing
+    ? `<button class="btn ghost" data-act="cancel">Отмена</button><button class="btn" data-act="save">Сохранить</button>`
+    : `<button class="icon" data-act="${editAct}"${editV !== undefined ? ` data-v="${editV}"` : ""}>${PENCIL}</button>`;
+  return `<div class="head"><div class="label">${title}</div><div class="tools">${tools}</div></div>`;
+}
+
+function renderSchedule(){
+  const eb = edit && edit.type === "bells";
+  $("#bells-head").innerHTML = headHtml("Звонки", eb, "edit-bells");
+  $("#bells").innerHTML = eb
+    ? edit.draft.map((b,i) =>
+        `<div class="row edit-row"><span class="num">${i+1}</span><input class="inp time" data-b="${i}-0" value="${esc(b[0])}"><span class="t">–</span><input class="inp time" data-b="${i}-1" value="${esc(b[1])}"><button class="icon small" data-act="del-bell" data-v="${i}">×</button></div>`
+      ).join("") + `<button class="btn ghost wide" data-act="add-bell">+ Добавить звонок</button>`
+    : data.bells.map((b,i) =>
+        `<div class="row"><span class="num">${i+1}</span><span class="name">Урок ${i+1}</span><span class="t">${b[0]} – ${b[1]}</span></div>`
+      ).join("");
+
+  const di = todayIndex();
+  const todayCur = di >= 0 ? lessonAt(currentSec(), data.days[di].lessons) : -1;
+  $("#days").innerHTML = data.days.map((dd,i) => {
+    const ed = edit && edit.type === "day" && edit.day === i;
+    let rows;
+    if(ed){
+      rows = edit.draft.map((l,j) =>
+        `<div class="row edit-row"><span class="num">${j+1}</span><input class="inp name" data-j="${j}" data-f="name" value="${esc(l.name)}" placeholder="урок"><input class="inp room" data-j="${j}" data-f="room" value="${esc(l.room)}" placeholder="каб."><button class="icon small" data-act="del-lesson" data-v="${j}">×</button></div>`
+      ).join("") + `<button class="btn ghost wide" data-act="add-lesson">+ Добавить урок</button>`;
+    } else {
+      rows = dd.lessons.map((l,j) =>
+        `<div class="row${di===i && todayCur===j ? " now" : ""}"><span class="num">${j+1}</span><div class="name">${esc(l.name)}<div class="sub">${roomText(l.room)}</div></div><span class="t">${timeText(j)}</span></div>`
+      ).join("");
+    }
+    return `<div class="card">${headHtml(dd.name, ed, "edit-day", i)}${rows}</div>`;
+  }).join("");
+}
+
+function renderHw(){
+  const d = hwDay;
+  $("#hw-chips").innerHTML = data.days.map((dd,i) =>
+    `<button class="chip${i===d?" active":""}" data-act="hwday" data-v="${i}">${SHORT[i]}</button>`
+  ).join("");
+  const eh = edit && edit.type === "hw";
+  const lessons = data.days[d].lessons;
+  const rows = eh
+    ? edit.draft.map((l,j) =>
+        `<div class="row edit-row"><div class="name"><b>${esc(l.name)}</b><div class="sub">${timeText(j)}</div></div><input class="inp hwin" data-j="${j}" data-f="hw" placeholder="-" value="${esc(l.hw)}"></div>`
+      ).join("")
+    : lessons.map((l,j) =>
+        `<div class="row"><div class="name"><b>${esc(l.name)}</b> - <span class="hwv">${l.hw ? esc(l.hw) : "-"}</span><div class="sub">${timeText(j)}</div></div></div>`
+      ).join("");
+  $("#hw").innerHTML = headHtml(data.days[d].name, eh, "edit-hw") + rows;
+}
+
+function renderSettings(){
+  const c = data.settings.customTime;
+  $("#settings-status").textContent = c
+    ? `Сейчас на главном экране: ${c} (ручное время). Оно идёт дальше по часам.`
+    : "Сейчас на главном экране настоящее время.";
+  $("#ctime").value = c || "";
+  $("#cur-ver").textContent = APP_VERSION;
+  $("#upd-url").value = data.settings.updateUrl || "";
+}
+
+function renderAll(){ renderNow(); renderSchedule(); renderHw(); renderSettings(); }
+
+function cmpVer(a, b){
+  const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+  for(let i=0;i<Math.max(pa.length,pb.length);i++){
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if(x !== y) return x - y;
+  }
+  return 0;
+}
+
+async function checkUpdate(){
+  const url = $("#upd-url").value.trim();
+  if(!url){ $("#upd-status").textContent = "Укажите адрес файла update.json"; return; }
+  data.settings.updateUrl = url;
+  persist();
+  $("#upd-status").textContent = "Проверяю...";
+  try {
+    const r = await fetch(url, {cache:"no-store"});
+    const j = await r.json();
+    if(cmpVer(j.version, APP_VERSION) > 0){
+      $("#upd-status").innerHTML = `Доступна версия ${esc(j.version)}` +
+        (j.notes ? `<div class="note">${esc(j.notes)}</div>` : "") +
+        `<a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener">Скачать APK</a>`;
+    } else {
+      $("#upd-status").textContent = `У вас последняя версия (${APP_VERSION})`;
+    }
+  } catch(e) {
+    $("#upd-status").textContent = "Не удалось проверить обновление. Проверьте адрес и интернет.";
+  }
+}
+
+function act(el){
+  const a = el.dataset.act;
+  if(a === "edit-bells"){
+    edit = {type:"bells", draft: clone(data.bells)};
+    renderSchedule();
+  } else if(a === "edit-day"){
+    const i = +el.dataset.v;
+    edit = {type:"day", day:i, draft: clone(data.days[i].lessons)};
+    renderSchedule();
+  } else if(a === "edit-hw"){
+    const d = hwDay;
+    edit = {type:"hw", day:d, draft: clone(data.days[d].lessons)};
+    renderHw();
+  } else if(a === "add-bell"){
+    edit.draft.push(["",""]); renderSchedule();
+  } else if(a === "del-bell"){
+    edit.draft.splice(+el.dataset.v, 1); renderSchedule();
+  } else if(a === "add-lesson"){
+    edit.draft.push({name:"", room:"", hw:""}); renderSchedule();
+  } else if(a === "del-lesson"){
+    edit.draft.splice(+el.dataset.v, 1); renderSchedule();
+  } else if(a === "cancel"){
+    edit = null;
+    renderSchedule(); renderHw();
+  } else if(a === "save"){
+    if(!edit) return;
+    if(edit.type === "bells"){
+      const ok = edit.draft.every(p => p.every(t => /^\d{1,2}:\d{2}$/.test(t.trim())));
+      if(!ok){ alert("Время укажите в формате 8:00"); return; }
+      data.bells = edit.draft.map(p => p.map(t => t.trim()));
+    } else if(edit.type === "day"){
+      if(edit.draft.some(l => !l.name.trim())){ alert("Укажите название урока"); return; }
+      data.days[edit.day].lessons = edit.draft.map(l => ({name:l.name.trim(), room:l.room.trim(), hw:l.hw || ""}));
+    } else if(edit.type === "hw"){
+      data.days[edit.day].lessons.forEach((l,j) => { l.hw = (edit.draft[j].hw || "").trim(); });
+    }
+    persist();
+    edit = null;
+    renderAll();
+  } else if(a === "hwday"){
+    hwDay = +el.dataset.v;
+    edit = null;
+    renderHw();
+  } else if(a === "settings-apply"){
+    const v = $("#ctime").value;
+    if(!v) return;
+    data.settings.customTime = v;
+    data.settings.customSetAt = realSec();
+    persist();
+    renderNow(); renderSettings();
+  } else if(a === "settings-reset"){
+    data.settings.customTime = null;
+    data.settings.customSetAt = 0;
+    persist();
+    renderNow(); renderSettings();
+  } else if(a === "check-update"){
+    checkUpdate();
+  }
+}
+
+document.querySelector("main").addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if(el) act(el);
+});
+
+document.querySelector("main").addEventListener("input", e => {
+  if(!edit) return;
+  const t = e.target;
+  if(t.dataset.b !== undefined){
+    const [i,k] = t.dataset.b.split("-").map(Number);
+    edit.draft[i][k] = t.value;
+  } else if(t.dataset.j !== undefined){
+    edit.draft[+t.dataset.j][t.dataset.f] = t.value;
+  }
+});
+
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+    renderAll();
+  });
+});
+
+renderAll();
+setInterval(renderNow, 1000);
+</script>
+</body>
+</html>
